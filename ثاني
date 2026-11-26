@@ -1,0 +1,161 @@
+import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+void main() => runApp(const App());
+
+class App extends StatelessWidget {
+  const App({super.key});
+  @override
+  Widget build(BuildContext context) {
+    return MaterialApp(
+      debugShowCheckedModeBanner: false,
+      title: 'حاسبة الجرعة',
+      theme: ThemeData(
+        useMaterial3: true,
+        colorSchemeSeed: const Color(0xFF1E88E5),
+        brightness: Brightness.light,
+      ),
+      home: const Directionality(
+        textDirection: TextDirection.rtl,
+        child: CalcPage(),
+      ),
+    );
+  }
+}
+
+class CalcPage extends StatefulWidget {
+  const CalcPage({super.key});
+  @override
+  State<CalcPage> createState() => _CalcPageState();
+}
+
+class _CalcPageState extends State<CalcPage> {
+  final sugarCtrl = TextEditingController();
+  final targetCtrl = TextEditingController(text: '200');
+  final factorCtrl = TextEditingController(text: '30');
+  String result = '';
+  String error = '';
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    final p = await SharedPreferences.getInstance();
+    setState(() {
+      targetCtrl.text = p.getString('target') ?? '200';
+      factorCtrl.text = p.getString('factor') ?? '30';
+    });
+  }
+
+  Future<void> _save() async {
+    final p = await SharedPreferences.getInstance();
+    await p.setString('target', targetCtrl.text);
+    await p.setString('factor', factorCtrl.text);
+  }
+
+  // التقريب: الكسر 0.5 أو أكثر يرفع، وإلا ينزل
+  int _round(double v) => v.floor() + ((v - v.floor()) >= 0.5 ? 1 : 0);
+
+  void _calc() {
+    final sugar = double.tryParse(sugarCtrl.text.trim());
+    final target = double.tryParse(targetCtrl.text.trim());
+    final factor = double.tryParse(factorCtrl.text.trim());
+    if (sugar == null || target == null || factor == null || factor <= 0) {
+      setState(() {
+        result = '';
+        error = 'تأكد من إدخال أرقام صحيحة';
+      });
+      return;
+    }
+    _save();
+    final raw = (sugar - target) / factor;
+    if (raw <= 0) {
+      setState(() {
+        result = '0';
+        error = 'السكر ليس أعلى من الرقم المستهدف، لا حاجة لتصحيح';
+      });
+      return;
+    }
+    setState(() {
+      error = '';
+      result = _round(raw).toString();
+    });
+  }
+
+  Widget _field(String label, TextEditingController c) {
+    return TextField(
+      controller: c,
+      keyboardType: const TextInputType.numberWithOptions(decimal: true),
+      textAlign: TextAlign.center,
+      style: const TextStyle(fontSize: 22),
+      decoration: InputDecoration(
+        labelText: label,
+        border: OutlineInputBorder(borderRadius: BorderRadius.circular(16)),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    return Scaffold(
+      appBar: AppBar(title: const Text('حاسبة جرعة التصحيح'), centerTitle: true),
+      body: SafeArea(
+        child: ListView(
+          padding: const EdgeInsets.all(20),
+          children: [
+            _field('قراءة السكر', sugarCtrl),
+            const SizedBox(height: 16),
+            Row(children: [
+              Expanded(child: _field('الرقم المطروح', targetCtrl)),
+              const SizedBox(width: 12),
+              Expanded(child: _field('رقم القسمة', factorCtrl)),
+            ]),
+            const SizedBox(height: 20),
+            FilledButton(
+              onPressed: _calc,
+              style: FilledButton.styleFrom(
+                padding: const EdgeInsets.symmetric(vertical: 18),
+                shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(16)),
+              ),
+              child: const Text('احسب', style: TextStyle(fontSize: 20)),
+            ),
+            const SizedBox(height: 24),
+            if (result.isNotEmpty)
+              Container(
+                padding: const EdgeInsets.all(24),
+                decoration: BoxDecoration(
+                  color: cs.primaryContainer,
+                  borderRadius: BorderRadius.circular(24),
+                ),
+                child: Column(children: [
+                  const Text('الجرعة التصحيحية', style: TextStyle(fontSize: 16)),
+                  Text(result,
+                      style: const TextStyle(
+                          fontSize: 64, fontWeight: FontWeight.bold)),
+                  const Text('وحدة', style: TextStyle(fontSize: 16)),
+                ]),
+              ),
+            if (error.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.only(top: 12),
+                child: Text(error,
+                    textAlign: TextAlign.center,
+                    style: TextStyle(color: cs.error, fontSize: 16)),
+              ),
+            const SizedBox(height: 24),
+            const Text(
+              'تنبيه: هذا التطبيق أداة حسابية مساعدة فقط وليس بديلاً عن خطة طبيبك. راجع طبيبك لتحديد الأرقام المناسبة لك.',
+              textAlign: TextAlign.center,
+              style: TextStyle(fontSize: 13, color: Colors.grey),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
